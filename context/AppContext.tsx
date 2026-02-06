@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { storage } from '@/utils/storage';
 import type { ColorScheme } from '@/constants/Theme';
+import { firebaseAuth, firestore } from '@/utils/firebase';
+import { signInAnonymously } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 type AccessibilitySettings = {
   colorScheme: ColorScheme;
@@ -107,72 +109,72 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<AppState>(defaultState);
   const [hydrated, setHydrated] = useState(false);
 
-  const persist = useCallback(async <T,>(key: string, data: T) => {
-    try {
-      await storage.setItem(key, JSON.stringify(data));
-    } catch (_) {}
+  const [uid, setUid] = useState<string | null>(null);
+
+  const ensureSignedIn = useCallback(async () => {
+    const existing = firebaseAuth.currentUser;
+    if (existing?.uid) return existing.uid;
+    const cred = await signInAnonymously(firebaseAuth);
+    return cred.user.uid;
   }, []);
 
-  const load = useCallback(async <T,>(key: string, fallback: T): Promise<T> => {
-    try {
-      const raw = await storage.getItem(key);
-      if (raw) return JSON.parse(raw) as T;
-    } catch (_) {}
-    return fallback;
-  }, []);
+  const stateDocRef = useCallback((userId: string) => doc(firestore, 'users', userId), []);
+
+  const loadAll = useCallback(
+    async (userId: string): Promise<AppState> => {
+      try {
+        const snap = await getDoc(stateDocRef(userId));
+        if (!snap.exists()) return defaultState;
+        const data = snap.data() as Partial<AppState> | undefined;
+        return {
+          accessibility: data?.accessibility ?? defaultAccessibility,
+          moodHistory: data?.moodHistory ?? [],
+          goals: data?.goals ?? [],
+          journalEntries: data?.journalEntries ?? [],
+          medications: data?.medications ?? [],
+          communityPosts: (data?.communityPosts?.length ?? 0) > 0 ? (data!.communityPosts as any) : getDefaultCommunityPosts(),
+        };
+      } catch {
+        return defaultState;
+      }
+    },
+    [stateDocRef]
+  );
+
+  const saveAll = useCallback(
+    async (userId: string, next: AppState) => {
+      try {
+        await setDoc(
+          stateDocRef(userId),
+          {
+            ...next,
+            // keep a small bit of metadata for debugging
+            updatedAt: new Date().toISOString(),
+          } as any,
+          { merge: true }
+        );
+      } catch {
+        // ignore (offline, permissions, etc.)
+      }
+    },
+    [stateDocRef]
+  );
 
   useEffect(() => {
     (async () => {
-      const [accessibility, moodHistory, goals, journalEntries, medications, communityPosts] = await Promise.all([
-        load(STORAGE_KEYS.accessibility, defaultAccessibility),
-        load(STORAGE_KEYS.moodHistory, []),
-        load(STORAGE_KEYS.goals, []),
-        load(STORAGE_KEYS.journal, []),
-        load(STORAGE_KEYS.medications, []),
-        load(STORAGE_KEYS.community, []),
-      ]);
-      setState((s) => ({
-        ...s,
-        accessibility,
-        moodHistory,
-        goals,
-        journalEntries,
-        medications,
-        communityPosts: communityPosts.length > 0 ? communityPosts : getDefaultCommunityPosts(),
-      }));
+      const userId = await ensureSignedIn();
+      setUid(userId);
+      const loaded = await loadAll(userId);
+      setState((s) => ({ ...s, ...loaded }));
       setHydrated(true);
     })();
-  }, [load]);
+  }, [ensureSignedIn, loadAll]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    persist(STORAGE_KEYS.accessibility, state.accessibility);
-  }, [state.accessibility, hydrated, persist]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    persist(STORAGE_KEYS.moodHistory, state.moodHistory);
-  }, [state.moodHistory, hydrated, persist]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    persist(STORAGE_KEYS.goals, state.goals);
-  }, [state.goals, hydrated, persist]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    persist(STORAGE_KEYS.journal, state.journalEntries);
-  }, [state.journalEntries, hydrated, persist]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    persist(STORAGE_KEYS.medications, state.medications);
-  }, [state.medications, hydrated, persist]);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    persist(STORAGE_KEYS.community, state.communityPosts);
-  }, [state.communityPosts, hydrated, persist]);
+    if (!hydrated || !uid) return;
+    // Save the whole state together so Firestore stays consistent.
+    saveAll(uid, state);
+  }, [state, hydrated, uid, saveAll]);
 
   const setColorScheme = useCallback((colorScheme: ColorScheme) => {
     setState((s) => ({ ...s, accessibility: { ...s.accessibility, colorScheme } }));

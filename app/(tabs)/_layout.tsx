@@ -3,6 +3,8 @@ import { Tabs } from 'expo-router';
 import { useTheme } from '@/hooks/useTheme';
 import { Text, View } from 'react-native';
 
+type TabBarIconProps = { focused: boolean; color: string; size: number };
+
 function TabIcon({ name, focused }: { name: string; focused: boolean }) {
   const { colors } = useTheme();
   return (
@@ -30,35 +32,35 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Home',
-          tabBarIcon: ({ focused }) => <TabIcon name="Home" focused={focused} />,
+          tabBarIcon: ({ focused }: TabBarIconProps) => <TabIcon name="Home" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="mood"
         options={{
           title: 'Mood',
-          tabBarIcon: ({ focused }) => <TabIcon name="Mood" focused={focused} />,
+          tabBarIcon: ({ focused }: TabBarIconProps) => <TabIcon name="Mood" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="coping"
         options={{
           title: 'Coping',
-          tabBarIcon: ({ focused }) => <TabIcon name="Coping" focused={focused} />,
+          tabBarIcon: ({ focused }: TabBarIconProps) => <TabIcon name="Coping" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="goals"
         options={{
           title: 'Goals',
-          tabBarIcon: ({ focused }) => <TabIcon name="Goals" focused={focused} />,
+          tabBarIcon: ({ focused }: TabBarIconProps) => <TabIcon name="Goals" focused={focused} />,
         }}
       />
       <Tabs.Screen
         name="community"
         options={{
           title: 'Community',
-          tabBarIcon: ({ focused }) => <TabIcon name="Community" focused={focused} />,
+          tabBarIcon: ({ focused }: TabBarIconProps) => <TabIcon name="Community" focused={focused} />,
         }}
       />
     </Tabs>

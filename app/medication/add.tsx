@@ -9,6 +9,12 @@ import { useTheme } from '@/hooks/useTheme';
 
 const FREQUENCIES = ['Once daily', 'Twice daily', 'Three times daily', 'As needed'];
 
+const styles = StyleSheet.create({
+  title: { fontWeight: '700' },
+  sub: {},
+  label: { fontWeight: '600' },
+});
+
 export default function AddMedicationScreen() {
   const [name, setName] = useState('');
   const [time, setTime] = useState('09:00');
